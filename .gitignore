@@ -1,0 +1,3 @@
+build/
+.config/xray/build/
+.config/xray/secrets/

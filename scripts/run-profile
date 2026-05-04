@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+profile="${1:?usage: scripts/run-profile <profile> [xray args...]}"
+shift || true
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+config_home="${XRAY_CONFIG_HOME:-$root/.config/xray}"
+jsonnet --ext-str profile="$profile" "$config_home/jsonnet/main.jsonnet" | xray run -config=stdin: "$@"

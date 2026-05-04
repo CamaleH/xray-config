@@ -1,0 +1,34 @@
+[Unit]
+Description=Xray generated from Jsonnet profile
+Documentation=https://xtls.github.io/
+After=network-online.target nss-lookup.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Tproxy profiles usually need root privileges for transparent proxy sockets,
+# routing marks, and firewall rules. Keep this as a system service unless you
+# are only running a normal local proxy profile.
+#
+# Fill these before installing the unit. Do not leave placeholder values in an
+# enabled unit; uncomment and replace the examples you need.
+#   XRAY_CONFIG_HOME: installed XDG config root, for example /home/USER/.config/xray
+#   JSONNET_BIN: absolute path to jsonnet, for example /usr/bin/jsonnet
+#   XRAY_BIN: absolute path to xray, for example /usr/bin/xray
+#   PATH: include the directory containing xray_wrapper if ExecStart does not
+#         use an absolute path.
+# Environment=XRAY_CONFIG_HOME=/home/USER/.config/xray
+# Environment=JSONNET_BIN=/usr/bin/jsonnet
+# Environment=XRAY_BIN=/usr/bin/xray
+# Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/USER/.local/bin
+#
+# Either set PATH above so systemd can find xray_wrapper, or replace
+# /usr/bin/env xray_wrapper with the wrapper's absolute path, usually
+# /home/USER/.local/bin/xray_wrapper. Replace the profile with the one this
+# machine should run.
+ExecStart=/usr/bin/env xray_wrapper --profile PROFILE_NAME
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

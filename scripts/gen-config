@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+profile="${1:?usage: scripts/gen-config <profile> [output-file]}"
+output="${2:-}"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+config_home="${XRAY_CONFIG_HOME:-$root/.config/xray}"
+main_jsonnet="$config_home/jsonnet/main.jsonnet"
+
+if [[ -n "$output" ]]; then
+  mkdir -p "$(dirname "$output")"
+  jsonnet --ext-str profile="$profile" "$main_jsonnet" > "$output"
+else
+  jsonnet --ext-str profile="$profile" "$main_jsonnet"
+fi

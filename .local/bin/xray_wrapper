@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+usage: xray_wrapper [options] [-- xray args...]
+
+Options:
+  --outbound VALUE       http | vless-reality | vmess
+  --dns VALUE            system | forward-hijack | split-private-off | split-private-on
+  --routing VALUE        forward | proxy
+  --tproxy VALUE         off | on | false | true | 0 | 1
+  --profile VALUE        Use an explicit generated profile name
+  --print-profile        Print the resolved profile and exit
+  --dry-run              Render config to stdout instead of running xray
+  -h, --help             Show this help
+
+Defaults:
+  --outbound vless-reality --dns split-private-on --routing proxy --tproxy off
+
+Environment:
+  XRAY_CONFIG_HOME   Config root, defaults to repo .config/xray or XDG config home
+  JSONNET_BIN        jsonnet executable, defaults to jsonnet
+  XRAY_BIN           xray executable, defaults to xray
+EOF
+}
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_config_home="$(cd "$script_dir/../.." && pwd)/.config/xray"
+home_dir="${HOME:-}"
+xdg_config_base="${XDG_CONFIG_HOME:-}"
+if [[ -z "$xdg_config_base" && -n "$home_dir" ]]; then
+  xdg_config_base="$home_dir/.config"
+fi
+xdg_config_home=""
+if [[ -n "$xdg_config_base" ]]; then
+  xdg_config_home="$xdg_config_base/xray"
+else
+  xdg_config_home=""
+fi
+config_home="${XRAY_CONFIG_HOME:-}"
+jsonnet_bin="${JSONNET_BIN:-jsonnet}"
+xray_bin="${XRAY_BIN:-xray}"
+
+if [[ -z "$config_home" ]]; then
+  if [[ -d "$repo_config_home/jsonnet" ]]; then
+    config_home="$repo_config_home"
+  elif [[ -n "$xdg_config_home" ]]; then
+    config_home="$xdg_config_home"
+  else
+    echo "xray config home cannot be inferred" >&2
+    echo "set XRAY_CONFIG_HOME or XDG_CONFIG_HOME when HOME is not available" >&2
+    exit 1
+  fi
+fi
+
+main_jsonnet="$config_home/jsonnet/main.jsonnet"
+
+outbound="vless-reality"
+dns="split-private-on"
+routing="proxy"
+tproxy="off"
+profile=""
+print_profile=false
+dry_run=false
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --outbound)
+      outbound="${2:?missing value for --outbound}"
+      shift 2
+      ;;
+    --dns)
+      dns="${2:?missing value for --dns}"
+      shift 2
+      ;;
+    --routing)
+      routing="${2:?missing value for --routing}"
+      shift 2
+      ;;
+    --tproxy)
+      tproxy="${2:?missing value for --tproxy}"
+      shift 2
+      ;;
+    --profile)
+      profile="${2:?missing value for --profile}"
+      shift 2
+      ;;
+    --print-profile)
+      print_profile=true
+      shift
+      ;;
+    --dry-run)
+      dry_run=true
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      echo "unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+normalize_tproxy() {
+  case "$1" in
+    on|true|1|tp1) echo "tp1" ;;
+    off|false|0|tp0) echo "tp0" ;;
+    *)
+      echo "invalid --tproxy value: $1" >&2
+      exit 2
+      ;;
+  esac
+}
+
+if [[ -z "$profile" ]]; then
+  case "$outbound" in
+    http) outbound_token="http" ;;
+    vless-reality|vlr) outbound_token="vlr" ;;
+    vmess|vm) outbound_token="vm" ;;
+    *)
+      echo "invalid --outbound value: $outbound" >&2
+      exit 2
+      ;;
+  esac
+
+  case "$dns" in
+    system|sys) dns_token="sys" ;;
+    forward-hijack|fwd) dns_token="fwd" ;;
+    split-private-off|sp0) dns_token="sp0" ;;
+    split-private-on|sp1) dns_token="sp1" ;;
+    *)
+      echo "invalid --dns value: $dns" >&2
+      exit 2
+      ;;
+  esac
+
+  case "$routing" in
+    forward|rf) routing_token="rf" ;;
+    proxy|rp) routing_token="rp" ;;
+    *)
+      echo "invalid --routing value: $routing" >&2
+      exit 2
+      ;;
+  esac
+
+  profile="${outbound_token}_${dns_token}_${routing_token}_$(normalize_tproxy "$tproxy")"
+fi
+
+if [[ ! -f "$main_jsonnet" ]]; then
+  echo "xray config not found: $main_jsonnet" >&2
+  echo "set XRAY_CONFIG_HOME or XDG_CONFIG_HOME if your config is elsewhere" >&2
+  exit 1
+fi
+
+if ! command -v "$jsonnet_bin" >/dev/null 2>&1; then
+  echo "jsonnet executable not found: $jsonnet_bin" >&2
+  echo "set JSONNET_BIN or PATH" >&2
+  exit 1
+fi
+
+if [[ "$dry_run" != true ]] && ! command -v "$xray_bin" >/dev/null 2>&1; then
+  echo "xray executable not found: $xray_bin" >&2
+  echo "set XRAY_BIN or PATH" >&2
+  exit 1
+fi
+
+if ! "$jsonnet_bin" --ext-str profile="$profile" "$main_jsonnet" >/dev/null; then
+  echo "failed to render profile: $profile" >&2
+  exit 1
+fi
+
+if [[ "$print_profile" == true ]]; then
+  echo "$profile"
+  exit 0
+fi
+
+if [[ "$dry_run" == true ]]; then
+  "$jsonnet_bin" --ext-str profile="$profile" "$main_jsonnet"
+else
+  "$jsonnet_bin" --ext-str profile="$profile" "$main_jsonnet" | "$xray_bin" run -config=stdin: "$@"
+fi
