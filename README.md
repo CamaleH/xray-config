@@ -8,7 +8,7 @@ This repository is laid out as XDG-style dotfiles:
 After installing with GNU Stow, those paths map to `~/.config/xray` and `~/.local/bin/xray_wrapper`.
 The `.stow-local-ignore` file keeps project-only files such as `README.md`,
 `Makefile`, `scripts/`, and generated build output out of `$HOME` when running
-`stow -S --no-folding xray-config`.
+`stow -S --no-folding -t $HOME .`.
 
 The source of truth is now Jsonnet. Pick a profile and render JSON:
 
